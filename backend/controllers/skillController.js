@@ -1,56 +1,34 @@
-const { readData, writeData, generateId } = require('../utils/fileDB');
+const Skill = require('../models/Skill');
 
-// POST /api/skills  (user skill add karta hai, status = pending)
-const addSkill = async (req, res) => {
+exports.addSkill = async (req, res, next) => {
   try {
     const { name, type, proofLink } = req.body;
+    if (type === 'teach' && !proofLink && !req.file)
+      return res.status(400).json({ message: 'Teach skill needs proof (link or file)' });
 
-    if (!name || !type) {
-      return res.status(400).json({ message: 'Skill name and type are required' });
-    }
-    if (!['teach', 'learn'].includes(type)) {
-      return res.status(400).json({ message: "Type must be 'teach' or 'learn'" });
-    }
-    if (type === 'teach' && !req.file && !proofLink) {
-      return res.status(400).json({ message: 'Proof (file or link) required to teach a skill' });
-    }
-
-    const skills = await readData('skills');
-    const cleanName = name.trim().toLowerCase().replace(/\s+/g, ' ');
-
-    if (skills.find((s) => s.userId === req.user.id && s.name === cleanName && s.type === type)) {
-      return res.status(409).json({ message: 'Skill already added' });
-    }
-
-    const skill = {
-      id: generateId(),
-      userId: req.user.id,
-      name: cleanName,
+    const skill = await Skill.create({
+      user: req.user.id,
+      name,
       type,
-      proofLink: proofLink || null,
-      proofFile: req.file ? req.file.filename : null,
-      // learn skills ko approval nahi chahiye, teach wali pending jaati hai
-      status: type === 'teach' ? 'pending' : 'approved',
-      createdAt: new Date().toISOString(),
-    };
-
-    skills.push(skill);
-    await writeData('skills', skills);
-
+      proofLink: proofLink || '',
+      proofFile: req.file ? req.file.filename : '',
+      status: type === 'teach' ? 'pending' : 'approved', // learn ko approval nahi chahiye
+    });
     res.status(201).json({ message: 'Skill added', skill });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    if (err.code === 11000)
+      return res.status(400).json({ message: 'You already added this skill' });
+    if (err.name === 'ValidationError')
+      return res.status(400).json({ message: Object.values(err.errors)[0].message });
+    next(err);
   }
 };
 
-// GET /api/skills/my
-const getMySkills = async (req, res) => {
+exports.getMySkills = async (req, res, next) => {
   try {
-    const skills = await readData('skills');
-    res.status(200).json({ skills: skills.filter((s) => s.userId === req.user.id) });
+    const skills = await Skill.find({ user: req.user.id }).sort({ createdAt: -1 });
+    res.json({ skills });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    next(err);
   }
 };
-
-module.exports = { addSkill, getMySkills };

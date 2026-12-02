@@ -1,23 +1,29 @@
-// Koi route match na ho toh
 const notFound = (req, res, next) => {
-  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+  res.status(404).json({ message: `Route not found: ${req.originalUrl}` });
 };
 
-// Saare errors yahin aayenge (multer errors bhi)
 const errorHandler = (err, req, res, next) => {
-  console.error('[ERROR]', err.message);
+  let status = err.statusCode || 500;
+  let message = err.message || 'Server error';
 
-  if (err.name === 'MulterError') {
-    return res.status(400).json({ message: `Upload error: ${err.message}` });
-  }
-  if (err.message === 'Only jpg, png, pdf files allowed') {
-    return res.status(400).json({ message: err.message });
-  }
-  if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({ message: 'Invalid JSON in request body' });
+  if (err.name === 'ValidationError') {
+    status = 400;
+    message = Object.values(err.errors)[0].message;
+  } else if (err.name === 'CastError') {
+    status = 400;
+    message = 'Invalid id';
+  } else if (err.code === 11000) {
+    status = 400;
+    message = 'Duplicate value, already exists';
+  } else if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    status = 401;
+    message = 'Invalid or expired token';
+  } else if (err.name === 'MulterError') {
+    status = 400;
   }
 
-  res.status(err.status || 500).json({ message: err.message || 'Server error' });
+  if (status === 500) console.error(err);
+  res.status(status).json({ message });
 };
 
 module.exports = { notFound, errorHandler };

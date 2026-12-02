@@ -12,10 +12,11 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const sanitize = require('./middleware/sanitize');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
+const connectDB = require('./config/db');
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors({ origin: process.env.CLIENT_URL || '*' }));
 app.use(express.json());
 app.use(sanitize);
 app.use(morgan('dev'));
@@ -35,6 +36,8 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 5000;
 app.use(notFound);
 app.use(errorHandler);
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+connectDB().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
 });

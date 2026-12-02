@@ -1,43 +1,36 @@
-const { readData } = require('../utils/fileDB');
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const Skill = require('../models/Skill');
+const Session = require('../models/Session');
+const Feedback = require('../models/Feedback');
 
-// GET /api/profile/:userId  (public verified profile)
-const getProfile = async (req, res) => {
+exports.getProfile = async (req, res, next) => {
   try {
-    const users = await readData('users');
-    const user = users.find((u) => u.id === req.params.userId);
+    const id = new mongoose.Types.ObjectId(req.params.userId);
+    const user = await User.findById(id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const skills = await readData('skills');
-    const sessions = await readData('sessions');
-    const feedbacks = await readData('feedback');
+    const [skills, taught, learned, [rating]] = await Promise.all([
+      Skill.find({ user: id }),
+      Session.countDocuments({ teacher: id, status: 'completed' }),
+      Session.countDocuments({ learner: id, status: 'completed' }),
+      Feedback.aggregate([
+        { $match: { to: id } },
+        { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } },
+      ]),
+    ]);
 
-    const verifiedSkills = skills
-      .filter((s) => s.userId === user.id && s.type === 'teach' && s.status === 'approved')
-      .map((s) => s.name);
-    const wantsToLearn = skills
-      .filter((s) => s.userId === user.id && s.type === 'learn')
-      .map((s) => s.name);
-
-    const ratings = feedbacks.filter((f) => f.teacherId === user.id);
-    const avg = ratings.length
-      ? Number((ratings.reduce((a, f) => a + f.rating, 0) / ratings.length).toFixed(1))
-      : 0;
-
-    res.status(200).json({
-      profile: {
-        id: user.id,
-        name: user.name,
-        verifiedSkills,
-        wantsToLearn,
-        sessionsTaught: sessions.filter((s) => s.teacherId === user.id && s.status === 'completed').length,
-        sessionsLearned: sessions.filter((s) => s.learnerId === user.id && s.status === 'completed').length,
-        averageRating: avg,
-        reviews: ratings.length,
+    res.json({
+      user,
+      skills,
+      stats: {
+        taught,
+        learned,
+        avgRating: rating ? Number(rating.avg.toFixed(1)) : 0,
+        ratings: rating ? rating.count : 0,
       },
     });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    next(err);
   }
 };
-
-module.exports = { getProfile };

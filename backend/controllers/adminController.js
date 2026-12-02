@@ -1,75 +1,46 @@
-const { readData, writeData } = require('../utils/fileDB');
+const Skill = require('../models/Skill');
+const User = require('../models/User');
+const Session = require('../models/Session');
 
-// GET /api/admin/skills?status=pending
-const getSkills = async (req, res) => {
+exports.getSkills = async (req, res, next) => {
   try {
-    const { status } = req.query;
-    let skills = await readData('skills');
-    skills = skills.filter((s) => s.type === 'teach');
-    if (status) skills = skills.filter((s) => s.status === status);
-
-    // Har skill ke saath user ka naam bhi bhejo
-    const users = await readData('users');
-    const result = skills.map((s) => {
-      const u = users.find((x) => x.id === s.userId);
-      return { ...s, userName: u ? u.name : 'Unknown', userEmail: u ? u.email : '' };
-    });
-
-    res.status(200).json({ skills: result });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
+    const q = { type: 'teach' };
+    if (req.query.status) q.status = req.query.status;
+    const skills = await Skill.find(q).populate('user', 'name email').sort({ createdAt: -1 });
+    res.json({ skills });
+  } catch (e) { next(e); }
 };
 
-// PUT /api/admin/skills/:id  body: { status: "approved" | "rejected" }
-const updateSkillStatus = async (req, res) => {
+exports.updateSkill = async (req, res, next) => {
   try {
     const { status } = req.body;
-    if (!['approved', 'rejected'].includes(status)) {
-      return res.status(400).json({ message: "Status must be 'approved' or 'rejected'" });
-    }
-
-    const skills = await readData('skills');
-    const skill = skills.find((s) => s.id === req.params.id);
+    if (!['approved', 'rejected'].includes(status))
+      return res.status(400).json({ message: 'Status must be approved or rejected' });
+    const skill = await Skill.findByIdAndUpdate(req.params.id, { status }, { new: true });
     if (!skill) return res.status(404).json({ message: 'Skill not found' });
-
-    skill.status = status;
-    skill.reviewedAt = new Date().toISOString();
-    await writeData('skills', skills);
-
-    res.status(200).json({ message: `Skill ${status}`, skill });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-};
-// GET /api/admin/users
-const getUsers = async (req, res) => {
-  try {
-    const users = await readData('users');
-    const safe = users.map(({ password, ...u }) => u);
-    res.status(200).json({ count: safe.length, users: safe });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
+    res.json({ message: `Skill ${status}`, skill });
+  } catch (e) { next(e); }
 };
 
-// GET /api/admin/stats
-const getStats = async (req, res) => {
+exports.getUsers = async (req, res, next) => {
   try {
-    const users = await readData('users');
-    const skills = await readData('skills');
-    const sessions = await readData('sessions');
+    res.json({ users: await User.find().sort({ createdAt: -1 }) });
+  } catch (e) { next(e); }
+};
 
-    res.status(200).json({
-      totalUsers: users.length,
-      pendingSkills: skills.filter((s) => s.type === 'teach' && s.status === 'pending').length,
-      approvedSkills: skills.filter((s) => s.type === 'teach' && s.status === 'approved').length,
-      totalSessions: sessions.length,
-      completedSessions: sessions.filter((s) => s.status === 'completed').length,
+// AGGREGATION
+exports.getStats = async (req, res, next) => {
+  try {
+    const rows = await Skill.aggregate([
+      { $match: { type: 'teach' } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]);
+    const skills = { pending: 0, approved: 0, rejected: 0 };
+    rows.forEach((r) => (skills[r._id] = r.count));
+    res.json({
+      users: await User.countDocuments(),
+      sessions: await Session.countDocuments(),
+      skills,
     });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
+  } catch (e) { next(e); }
 };
-
-module.exports = { getSkills, updateSkillStatus, getUsers, getStats };
