@@ -18,7 +18,9 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.24.11",
     "morgan": "^1.12.1",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "redis": "^6.4.0",
+    "winston": "^3.19.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

@@ -1,20 +1,22 @@
 
-# Backend dependencies
-backend/node_modules/
+# Dependencies
+node_modules/
 
 # Environment secrets
-backend/.env
-backend/.env.*
-!backend/.env.example
+.env
+.env.*
+!.env.example
 
-# Log files
+# Logs
+logs/
 *.log
 npm-debug.log*
+
+# User data and uploads
+backend/data/
+backend/uploads/
+uploads/
 
 # Operating system files
 .DS_Store
 Thumbs.db
-
-# User data and uploaded proof files
-backend/data/
-backend/uploads/

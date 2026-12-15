@@ -1,3 +1,4 @@
+const logger = require('../utils/logger');
 const notFound = (req, res, next) => {
   res.status(404).json({ message: `Route not found: ${req.originalUrl}` });
 };
@@ -22,7 +23,12 @@ const errorHandler = (err, req, res, next) => {
     status = 400;
   }
 
-  if (status === 500) console.error(err);
+  if (status === 500) {
+  logger.error(err.message, {
+    stack: err.stack,
+    path: req.originalUrl
+  });
+}
   res.status(status).json({ message });
 };
 
